@@ -175,6 +175,41 @@ h2, h3, h4, p { margin: 0; }
 .tab:focus-visible { outline-offset: -3px; }
 .tab-insp { display: none; }
 
+/* ---------- spaces: the "Adding to" bar, and the space headers in the lines pane ---------- */
+#spacebar { flex: none; background: var(--pane); border-bottom: 1px solid var(--rule-strong); padding: 6px 12px; }
+#spacebar:empty { display: none; }
+.spbar-row { display: flex; align-items: center; gap: 6px 10px; min-width: 0; }
+.spbar-l { flex: none; font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+.spchips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
+.spchip { flex: none; white-space: nowrap; min-height: 28px; padding: 2px 12px; border: 1px solid var(--rule-strong); border-radius: 2px; background: var(--field); }
+.spchip:hover { border-color: var(--ink); }
+.spchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.spchip.new { border-style: dashed; color: var(--accent); margin-right: auto; }
+.spform { max-width: 640px; }
+.spbar-row + .spform { margin-top: 6px; }
+.spform label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.spf-row { display: flex; gap: 6px; }
+.spf-row .txt { flex: 1 1 auto; height: 30px; }
+.spf-row .btn { white-space: nowrap; }
+.spsugs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+.spsug { border: 1px solid var(--rule); border-radius: 2px; background: transparent; padding: 1px 8px; color: var(--ink-2); }
+.spsug:hover { border-color: var(--accent); color: var(--accent); }
+.spmsg { margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+.sph { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px 5px 10px; background: var(--pane-alt); border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule); }
+.sph:first-child { border-top: 0; }
+.sph.on { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+.sph.on .lnum { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.spn, .sps { min-width: 0; height: 26px; border: 1px solid transparent; border-bottom-color: var(--rule-strong); border-radius: 2px; background: transparent; padding: 0 4px; }
+.spn { flex: 2 1 170px; font-size: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.sps { flex: 1 1 150px; font-size: 14px; color: var(--ink-2); }
+.spn:hover, .spn:focus, .sps:hover, .sps:focus { border-color: var(--rule-strong); background: var(--field); }
+.spt { flex: none; font-weight: 600; margin-left: auto; }
+.btn.sm { padding: 1px 8px; font-size: 13px; }
+.spempty { padding: 6px 12px 8px 40px; color: var(--ink-3); font-size: 13px; border-bottom: 1px solid var(--rule); }
+.spl { padding: 3px 12px; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); background: var(--pane-alt); border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule); }
+.spl span { font-weight: 400; letter-spacing: 0; text-transform: none; }
+@media print { #spacebar { display: none !important; } }
+
 /* ---------- workspace grid ---------- */
 #work {
   flex: 1 1 auto; min-height: 0; display: grid; gap: 1px; background: var(--rule-strong);
@@ -697,6 +732,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 
 /* ---------- toast ---------- */
 #toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 24px); }
+/* On the Quote screen the space bar is under the message: keep its buttons, at the left, free. */
+body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
 .xp-back { position: fixed; inset: 0; background: rgba(10, 16, 21, .45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .xp { background: var(--pane); color: var(--ink); border: 1px solid var(--rule-strong); box-shadow: var(--shadow); border-radius: 3px; width: min(860px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .xp h2 { margin: 0; font-size: 17px; }
@@ -777,6 +814,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 <body data-view="quote">
 <header id="topbar"></header>
 <nav id="tabs" aria-label="Panes"></nav>
+<div id="spacebar" aria-label="The space new items go into"></div>
 <div id="fatal" role="alert" hidden></div>
 <main id="work" data-view="quote" data-pane="lines">
   <section id="pane-cat" class="pane" aria-label="Price list"></section>
@@ -1275,6 +1313,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     if (!project.groups) project.groups = [];
     return project.groups;
   }
+  /**
+   * A space (a room or unit, e.g. "Mudroom - Closet") is a combined line marked `space: true`. It is made
+   * before its lines, so it is kept with one line or with none; a plain combined line is not.
+   */
+  function isSpace(g) { return !!(g && g.space); }
 
   /**
    * Combine project lines into one quote line. A line can sit in one group only: it leaves any
@@ -1289,7 +1332,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     if (ids.length < 2) throw new Error('Pick at least two lines to combine.');
     var groups = groupsOf(project);
     groups.forEach(function (g) { g.lineIds = g.lineIds.filter(function (id) { return ids.indexOf(id) === -1; }); });
-    project.groups = groups.filter(function (g) { return g.lineIds.length > 0; });
+    project.groups = groups.filter(function (g) { return g.lineIds.length > 0 || isSpace(g); });
     // Keep the project's own line order inside the group.
     ids = project.lines.map(function (l) { return l.id; }).filter(function (id) { return ids.indexOf(id) !== -1; });
     var o = opts || {};
@@ -1314,7 +1357,73 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   /** Take one line out of its group (the group goes when nothing is left in it). */
   QE.removeFromGroup = function (project, lineId) {
     groupsOf(project).forEach(function (g) { g.lineIds = g.lineIds.filter(function (id) { return id !== lineId; }); });
-    project.groups = project.groups.filter(function (g) { return g.lineIds.length > 0; });
+    project.groups = project.groups.filter(function (g) { return g.lineIds.length > 0 || isSpace(g); });
+  };
+
+  /** Add an empty space. Its first line decides where its section sits (see QE.moveToSpace). */
+  QE.newSpace = function (project, name) {
+    var space = {
+      id: uid('group'),
+      name: String(name || '').trim() || 'New space',
+      desc: '', note: '', qty: null, unit: null,
+      lineIds: [],
+      space: true
+    };
+    groupsOf(project).push(space);
+    return space;
+  };
+
+  /**
+   * Put a line into a space, or into none (spaceId null). The line leaves the combined line it was in.
+   * Where it goes in the project's list: after the space's last line; as the first line of an empty space,
+   * before the first line of the next space made after it that has lines (at the end when there is none),
+   * so spaces keep the order they were made in. Taken out of a space, it goes right after that space's lines.
+   */
+  QE.moveToSpace = function (project, lineId, spaceId) {
+    var groups = groupsOf(project), at = -1, i, k, target = null, from = QE.groupOfLine(project, lineId);
+    for (i = 0; i < project.lines.length; i += 1) if (project.lines[i].id === lineId) at = i;
+    if (at < 0) return false;
+    if (spaceId != null) {
+      target = groups.filter(function (g) { return g.id === spaceId; })[0];
+      if (!target) return false;
+    }
+    if (from === target || (!from && !target)) return true;
+    function indexOfLine(id) {
+      for (var n = 0; n < project.lines.length; n += 1) if (project.lines[n].id === id) return n;
+      return -1;
+    }
+    function edge(g, last) {
+      var best = -1;
+      g.lineIds.forEach(function (id) {
+        var n = indexOfLine(id);
+        if (n >= 0 && (best < 0 || (last ? n > best : n < best))) best = n;
+      });
+      return best;
+    }
+    var line = project.lines[at], anchor = null, before = false;
+    if (from) from.lineIds = from.lineIds.filter(function (id) { return id !== lineId; });
+    if (target) {
+      if (target.lineIds.length) anchor = project.lines[edge(target, true)];
+      else {
+        for (k = groups.indexOf(target) + 1; k < groups.length && !anchor; k += 1) {
+          if (groups[k].lineIds.length) { anchor = project.lines[edge(groups[k], false)]; before = true; }
+        }
+      }
+      target.lineIds.push(lineId);
+    } else if (from && from.lineIds.length) {
+      anchor = project.lines[edge(from, true)];
+    } else {
+      anchor = line;   // its space is empty now: the line stays where it is
+    }
+    if (anchor !== line) {
+      project.lines.splice(at, 1);
+      if (!anchor) project.lines.push(line);
+      else project.lines.splice(indexOfLine(anchor.id) + (before ? 0 : 1), 0, line);
+    }
+    project.groups = groups.filter(function (g) { return g.lineIds.length > 1 || isSpace(g) || g === target; });
+    // Keep each combined line's ids in the project's line order.
+    if (target) target.lineIds.sort(function (a, b) { return indexOfLine(a) - indexOfLine(b); });
+    return true;
   };
 
   /** The group a line belongs to, or null. */
@@ -1459,7 +1568,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     return -1;
   }
   function dropThinGroups(project) {
-    project.groups = groupsOf(project).filter(function (g) { return g.lineIds.length > 1; });
+    project.groups = groupsOf(project).filter(function (g) { return g.lineIds.length > 1 || isSpace(g); });
   }
 
   /** Copy a line; the copy goes right after it, outside any combined line. Returns the copy. */
@@ -3319,6 +3428,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     combineFor: null,  // customer row (line id or group id) whose "Combine with…" list is open
     combineIn: null,   // where that list is open: 'cv' (customer view) or 'in' (inspector)
     groupEdit: null,   // combined quote line whose name / quantity form is open
+    space: null,       // the space new lines go into: a space's id, 'none', or null (not said yet: the first add asks)
+    spaceProj: null,   // the project that was chosen for
+    spaceNew: false,   // the "name a space" field in the bar is open
+    spaceAsk: null,    // what waits for that name: { kind: 'item' | 'custom' | 'move', ... }
+    spaceMsg: '',      // where the last item went
+    spaceNote: '',     // a typed section price the last change removed
+    noSpaces: false,   // only the checks written before spaces set this: lines are added without asking for a space
     pair: {},          // { [itemId]: { v, a } } the box material + door finish picked in the tree
     itemAdd: false,    // the inline "+ Add item" row at the end of the master list is open
     finishList: 'v',   // which option list the master "add option" form adds to: 'v' or 'a' (door finish)
@@ -3407,8 +3523,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     s.project.groups = (Array.isArray(s.project.groups) ? s.project.groups : []).filter(function (g) {
       if (!g || !Array.isArray(g.lineIds)) return false;
       g.lineIds = g.lineIds.filter(function (id) { return have[id]; });
-      return g.lineIds.length > 0;
+      return g.lineIds.length > 0 || g.space === true;   // a space is kept while it is empty
     });
+    settleSpaces(s.project);
     return { master: s.master, project: s.project };
   }
   /**
@@ -3451,7 +3568,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     if (JSON.stringify(state) !== json) {
       // Quotation fields follow combine, split and copy inside one project; a project that was opened or
       // started in this change is another project and takes nothing from the one before.
-      if (state.project === proj) QQ.carry(before.project, state.project);
+      if (state.project === proj) { spacesAfter(before.project, state.project); QQ.carry(before.project, state.project); }
+      else ui.spaceNote = '';
       hist.record(before, label); persist();
     }
     return out;
@@ -3501,6 +3619,285 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     return g ? g.id : lineId;
   }
   function memberNames(g) { return g.lineIds.map(lineLabel).filter(Boolean); }
+
+  /* ---------- spaces: the room or unit a line is for ---------- */
+  /*
+   * A space is a combined line (project.groups) marked `space: true`: it is named before its lines are added,
+   * and it is the section the customer sees. Every combined line is a space on this page. ui.space is the
+   * space new lines go into; it changes only through the bar, the first-add question, "Add here", or opening
+   * a project (then: the space of the last line).
+   */
+  var SPACE_NAMES = ['Kitchen Cabinetry', 'Kitchen Island', 'Family Room – Built-in Wall Unit', 'Mudroom – Bench', 'Mudroom – Closet',
+    'Laundry', 'Primary Ensuite Vanity', 'Basement – Wet Bar', 'Front Entry Closet'];
+  function looseLines() { return state.project.lines.filter(function (l) { return !QE.groupOfLine(state.project, l.id); }); }
+  function defaultSpace() {
+    var P = state.project, L = P.lines, G = P.groups || [], g;
+    if (ui.noSpaces) return 'none';
+    if (L.length) { g = QE.groupOfLine(P, L[L.length - 1].id); return g ? g.id : 'none'; }
+    return G.length ? G[G.length - 1].id : null;
+  }
+  /** The space new lines go into: a space's id, 'none' (no space), or null (nothing said yet). */
+  function curSpace() {
+    if (ui.spaceProj !== state.project.id) {
+      ui.spaceProj = state.project.id; ui.space = defaultSpace();
+      ui.spaceNew = false; ui.spaceAsk = null; ui.spaceMsg = ''; ui.spaceNote = '';
+    }
+    else if (ui.space === 'none') { if (!ui.noSpaces && !looseLines().length) ui.space = defaultSpace(); }
+    else if (!ui.space || !groupById(ui.space)) ui.space = defaultSpace();
+    return ui.space;
+  }
+  function spaceName(id) { var g = groupById(id); return g ? g.name : 'No space'; }
+  /** Every combined line is a space, its ids follow the project's line order, and its lines sit together. */
+  function settleSpaces(P) {
+    var G = P.groups || [], at = {}, of = {}, byId = {}, placed = {}, out = [], moved = false;
+    P.lines.forEach(function (l, i) { at[l.id] = i; byId[l.id] = l; });
+    G.forEach(function (g) {
+      // A combined line saved before spaces keeps its own order, because its printed text follows that order.
+      if (g.space) g.lineIds.sort(function (a, b) { return at[a] - at[b]; });
+      g.space = true;
+      g.lineIds.forEach(function (id) { of[id] = g; });
+    });
+    P.lines.forEach(function (l) {
+      if (placed[l.id]) return;
+      (of[l.id] ? of[l.id].lineIds : [l.id]).forEach(function (id) {
+        if (byId[id] && !placed[id]) { out.push(byId[id]); placed[id] = true; }
+      });
+    });
+    out.forEach(function (l, i) { if (P.lines[i] !== l) moved = true; });
+    if (moved) P.lines = out;
+  }
+  /**
+   * Run after every change to the same project, before QQ.carry, with the project as it was.
+   * - A new line that is in no space goes into the current space.
+   * - A line that enters a space: an empty space takes its quotation fields (not a typed price) and its note;
+   *   a space that has lines takes only its note. (QQ.carry does this for a space that is new in the change.)
+   * - A space whose lines changed by a move loses its typed price: it follows its lines again.
+   */
+  function spacesAfter(before, P) {
+    var prevLine = {}, prevG = {}, prevOf = {}, nowG = {}, nowOf = {}, took = {}, dropped = [];
+    (before.lines || []).forEach(function (l) { prevLine[l.id] = l; });
+    (before.groups || []).forEach(function (g) { prevG[g.id] = g; g.lineIds.forEach(function (id) { prevOf[id] = g; }); });
+    // A space whose lines all went into one new combined line is replaced by it (voice: "combine lines 1 and 2").
+    P.groups = (P.groups || []).filter(function (g) {
+      var old = prevG[g.id], into;
+      if (!old || !old.lineIds.length || g.lineIds.length) return true;
+      into = QE.groupOfLine(P, old.lineIds[0]);
+      if (!into || prevG[into.id] || !old.lineIds.every(function (id) { return into.lineIds.indexOf(id) !== -1; })) return true;
+      if (ui.space === g.id) ui.space = into.id;
+      return false;
+    });
+    var cur = curSpace();
+    cur = cur && cur !== 'none' ? groupById(cur) : null;
+    if (cur) {
+      P.lines.filter(function (l) { return !prevLine[l.id] && l.id !== looseCopy && !QE.groupOfLine(P, l.id); })
+        .forEach(function (l) { QE.moveToSpace(P, l.id, cur.id); });
+    }
+    (P.groups || []).forEach(function (g) { nowG[g.id] = g; g.lineIds.forEach(function (id) { nowOf[id] = g; }); });
+    function dropPrice(g) {
+      if (!g.q || !isNum(g.q.price)) return;
+      delete g.q.price;
+      if (!Object.keys(g.q).length) delete g.q;
+      if (dropped.indexOf(g.name) === -1) dropped.push(g.name);
+    }
+    function addNote(g, note) {
+      var n = String(note || '').trim(), have = String(g.note || '');
+      if (n && have.indexOf(n) === -1) g.note = have ? have + '\n\n' + n : n;
+    }
+    /*
+     * A line keeps its own note while it is in a space, and the space's note (the one that prints) holds a copy
+     * of it as a paragraph of its own. So the note goes along when the line leaves.
+     */
+    function hasNote(text, note) {
+      var n = String(note || '').trim();
+      return !!n && ('\n\n' + String(text || '') + '\n\n').indexOf('\n\n' + n + '\n\n') !== -1;
+    }
+    function without(text, note) {
+      return hasNote(text, note) ? ('\n\n' + text + '\n\n').replace('\n\n' + String(note).trim() + '\n\n', function () { return '\n\n'; }).trim() : String(text || '');
+    }
+    function takeNote(g, note) {
+      if (!P.lines.some(function (l) { return nowOf[l.id] === g && String(l.note || '').trim() === String(note).trim(); })) g.note = without(g.note, note);
+    }
+    // A deleted line changes its space too, so a typed price goes.
+    var have = {};
+    P.lines.forEach(function (l) { have[l.id] = true; });
+    (before.lines || []).forEach(function (l) { if (!have[l.id] && prevOf[l.id] && nowG[prevOf[l.id].id]) dropPrice(nowG[prevOf[l.id].id]); });
+    // A space removed with its lines kept gives its note to its first line, as QQ.carry gives its size and text.
+    (before.groups || []).forEach(function (g) {
+      if (nowG[g.id] || g.lineIds.some(function (id) { return nowOf[id]; })) return;
+      var kept = P.lines.filter(function (l) { return g.lineIds.indexOf(l.id) !== -1; }), note = String(g.note || '');
+      kept.forEach(function (l) { note = without(note, l.note); });   // a line's own note stays its own
+      note = note.trim();
+      if (kept.length && note) kept[0].note = kept[0].note ? note + '\n\n' + kept[0].note : note;
+    });
+    P.lines.forEach(function (l) {
+      var was = prevOf[l.id] || null, now = nowOf[l.id] || null, pl = prevLine[l.id];
+      if ((was ? was.id : null) === (now ? now.id : null)) {
+        // A note put on a line inside a space (by voice) would never print: it goes to the space.
+        if (now && pl && l.note !== pl.note) { if (pl.note) takeNote(now, pl.note); addNote(now, l.note); }
+        // The space's note was edited and this line's part is gone from it: it must not come back later.
+        else if (now && was && hasNote(was.note, l.note) && !hasNote(now.note, l.note)) l.note = '';
+        return;
+      }
+      var wasLives = was ? nowG[was.id] : null;
+      var own = !!(wasLives && hasNote(was.note, l.note));
+      if (wasLives) dropPrice(wasLives);
+      if (own) takeNote(wasLives, l.note);
+      if (!now) return;
+      var old = prevG[now.id];                       // undefined: the space was made in this change
+      var fresh = !old || old.lineIds.length === 0;
+      // what the line showed the customer before: its own fields, or those of a space that is gone now
+      var srcQ = pl ? (was ? (wasLives ? null : was.q) : pl.q) : null;
+      var srcNote = pl ? (was ? (wasLives ? (own ? l.note : '') : was.note) : pl.note) : l.note;
+      if (old) dropPrice(now);
+      if (fresh && !took[now.id]) {
+        took[now.id] = true;
+        if (old && !now.q && srcQ) {
+          now.q = QE.clone(srcQ);
+          delete now.q.price;
+          if (!Object.keys(now.q).length) delete now.q;
+        }
+      }
+      // A copy brings no note: the space it was copied in has it already.
+      if (pl || (old && l.id !== copied)) addNote(now, srcNote);
+    });
+    looseCopy = copied = null;
+    settleSpaces(P);
+    ui.spaceNote = dropped.length ? 'The typed price of “' + dropped.join('”, “') + '” was removed: it follows its lines again.' : '';
+  }
+  var copied = null, looseCopy = null;   // the line a clone just made, until spacesAfter has placed it
+  /** A cloned line stays where its original is: in the same space, or in none. It stands right after the original. */
+  function keepCopyInPlace(copyId) {
+    var L = state.project.lines, i = 0, g;
+    while (i < L.length && L[i].id !== copyId) i += 1;
+    if (i < 1 || i >= L.length) return;
+    copied = copyId;
+    g = QE.groupOfLine(state.project, L[i - 1].id);
+    if (g) g.lineIds.push(copyId); else looseCopy = copyId;
+  }
+  /**
+   * A line dragged or stepped to a new place. Between two lines of one space it joins that space. Elsewhere a
+   * section moves as it is: a line in no space stays in none, and the only line of a space takes its space along.
+   * A line that leaves a space with more lines takes the space of the line above it (or none, if that has none).
+   */
+  function spaceByPlace(id) {
+    var P = state.project, L = P.lines, i = 0, me = QE.groupOfLine(P, id);
+    while (i < L.length && L[i].id !== id) i += 1;
+    var a = L[i - 1] ? QE.groupOfLine(P, L[i - 1].id) : null, b = L[i + 1] ? QE.groupOfLine(P, L[i + 1].id) : null;
+    if (me && (a === me || b === me)) return;
+    var g = a && a === b ? a : (!me || me.lineIds.length < 2 ? me : (L[i - 1] ? a : b));
+    if (g === me) return;
+    ui.spaceMsg = 'Moved ' + (lineLabel(id) || 'the line') + (g ? ' to ' + g.name + '.' : ' out of its space.');
+    if (me) me.lineIds = me.lineIds.filter(function (x) { return x !== id; });
+    if (g) g.lineIds.push(id);
+  }
+  function spaceFormHtml() {
+    var used = {}, ask = ui.spaceAsk, G = state.project.groups || [], label;
+    G.forEach(function (g) { used[g.name.toLowerCase()] = true; });
+    var sugs = SPACE_NAMES.filter(function (n) { return !used[n.toLowerCase()]; }).slice(0, 6);
+    if (ask && ask.kind === 'item') label = 'Which space is “' + esc(ask.name) + '” for?';
+    else if (ask && ask.kind === 'custom') label = 'Which space is the custom line for?';
+    else if (ask && ask.kind === 'move') label = 'Name the new space for “' + esc(ask.name) + '”';
+    else label = G.length ? 'Name the new space' : 'Which space are you pricing first?';
+    return '<div class="spform" data-key="spform"><label for="sp-name">' + label + '</label>' +
+      '<div class="spf-row"><input id="sp-name" class="txt" type="text" autocomplete="off" data-f="draft" data-d="sp-name" data-enter="space-save" data-esc="space-cancel"' +
+      ' placeholder="e.g. Mudroom – Closet" value="' + esc(draftVal('sp-name')) + '"' + (ui.error && ui.error.id === 'sp-name' ? ' aria-invalid="true"' : '') + '>' +
+      '<button type="button" class="btn pri" id="sp-ok" data-act="space-save">Add space</button>' +
+      (G.length || ask ? '<button type="button" class="btn" id="sp-cancel" data-act="space-cancel">Cancel</button>' : '') + '</div>' + errFor('sp-name') +
+      (sugs.length ? '<div class="spsugs"><span>Common:</span>' + sugs.map(function (n, i) {
+        return '<button type="button" class="spsug" id="sp-sg-' + i + '" data-act="space-suggest" data-name="' + esc(n) + '">' + esc(n) + '</button>';
+      }).join('') + '</div>' : '') + '</div>';
+  }
+  /** The bar above the price list and the lines: which space the next + goes into. */
+  function spaceBarHtml() {
+    if (ui.view !== 'quote') return '';
+    var cur = curSpace(), G = state.project.groups || [], loose = looseLines().length > 0, h = '';
+    var row = G.length > 0 || loose || cur === 'none';
+    if (row) {
+      h += '<div class="spbar-row" data-key="sprow"><span class="spbar-l" id="sp-l">Adding to</span><div class="spchips" id="sp-chips" role="group" aria-labelledby="sp-l">' +
+        G.map(function (g) {
+          return '<button type="button" class="spchip" id="sp-b-' + sid(g.id) + '" data-testid="space-chip" data-act="space-use" data-id="' + esc(g.id) + '" aria-pressed="' + (cur === g.id) + '">' + esc(g.name) + '</button>';
+        }).join('') +
+        (loose || cur === 'none' ? '<button type="button" class="spchip" id="sp-b-none" data-act="space-use" data-id="none" aria-pressed="' + (cur === 'none') + '" title="Each line is its own section on the quotation">No space</button>' : '') +
+        '</div><button type="button" class="spchip new" id="sp-new" data-act="space-new" aria-expanded="' + !!ui.spaceNew + '">+ New space</button></div>';
+    }
+    if (ui.spaceNew || !row) h += spaceFormHtml();
+    var msg = [ui.spaceMsg, ui.spaceNote].filter(Boolean).join(' ');
+    if (msg) h += '<div class="spmsg" id="sp-msg" data-key="spmsg" role="status">' + esc(msg) + '</div>';
+    return h;
+  }
+  /** The name typed in the bar: make that space (or take the one with that name), and do what waited for it. */
+  function spaceSave() {
+    var name = draftVal('sp-name').trim().replace(/\s+/g, ' '), ask = ui.spaceAsk, line = null, g = null, item;
+    if (!name) { ui.error = { id: 'sp-name', msg: 'Type a name for the space, for example Kitchen.' }; pending = { id: 'sp-name' }; return; }
+    if (ask && ask.kind === 'item') {
+      item = QE.findItem(state.master, ask.item);
+      if (item && QE.findVariant(item, ask.variant)) line = QE.newLine(ask.item, ask.variant, 1, ask.addon || null);
+    } else if (ask && ask.kind === 'custom') line = QE.newCustomLine({});
+    curSpace();
+    change(line ? 'Add ' + (item ? item.name : 'a custom line') + ' to ' + name : (ask && ask.kind === 'move' ? 'Move ' + ask.name + ' to ' + name : 'Add the space ' + name), function () {
+      var P = state.project;
+      g = (P.groups || []).filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0] || QE.newSpace(P, name);
+      if (ask && ask.kind === 'move') { QE.moveToSpace(P, ask.line, g.id); return; }
+      ui.space = g.id;
+      if (line) P.lines.push(line);
+    });
+    ui.spaceNew = false; ui.spaceAsk = null; ui.error = null; clearDrafts('sp-');
+    if (ask && ask.kind === 'move') { ui.spaceMsg = 'Moved ' + ask.name + ' to ' + g.name + '.'; pending = { id: 'insp-space' }; }
+    else if (line && item) afterAdd(line, item.name);
+    else if (line) afterCustomAdd(line);
+    else { ui.spaceMsg = 'Now adding to ' + g.name + '.'; pending = { id: 'sp-b-' + sid(g.id) }; }
+  }
+  function afterAdd(line, name) {
+    var g = QE.groupOfLine(state.project, line.id);
+    ui.selected = line.id; ui.justAdded = line.id; ui.pane = 'lines'; ui.error = null; ui.lastSort = null;
+    ui.spaceMsg = g ? 'Added ' + name + ' to ' + g.name + '.' : '';
+    pending = { id: 'qty-' + line.id, select: true };
+  }
+  function afterCustomAdd(line) {
+    var g = QE.groupOfLine(state.project, line.id);
+    ui.selected = line.id; ui.justAdded = null; ui.error = null; ui.lastSort = null;
+    ui.pane = mqNarrow.matches ? 'inspector' : 'lines';
+    ui.spaceMsg = g ? 'Added a custom line to ' + g.name + '.' : '';
+    pending = { id: 'insp-cname' };
+  }
+  /** The header of a space in the lines pane: its section number, name, size, total, and "Add here". */
+  function spaceHeadHtml(g) {
+    var r = qRow(g.id), rid = sid(g.id), on = curSpace() === g.id, n = g.lineIds.length;
+    return '<div class="sph' + (on ? ' on' : '') + '" id="sph-' + rid + '" data-key="sph-' + rid + '" data-testid="space-head" data-space="' + esc(g.id) + '">' +
+      '<span class="lnum" title="' + (r ? 'Section ' + esc(r.label) + ' on the quotation' : 'No section yet: the space has no lines') + '">' + esc(r ? r.label : '–') + '</span>' +
+      '<input class="spn" id="spn-' + rid + '" type="text" autocomplete="off" data-f="spname" data-id="' + esc(g.id) + '" aria-label="Name of the space" value="' + esc(g.name) + '">' +
+      (r ? '<input class="sps" id="sps-' + rid + '" type="text" autocomplete="off" data-f="qf" data-k="size" data-row="' + esc(g.id) + '" aria-label="' + esc('Size of ' + g.name) + '" placeholder="Size, e.g. Approx. 10 LF × 9\' H" value="' + esc(r.size) + '">' : '') +
+      (r && r.optional ? '<span class="ctag" title="Optional item: quoted on its own, not in the total">optional</span>' : '') +
+      '<span class="spt num" id="spt-' + rid + '" title="The lines of this space added up">' + money(r ? r.calc : 0) + '</span>' +
+      (on ? '<span class="ntag" id="sp-on-' + rid + '">Adding here</span>'
+        : '<button type="button" class="btn sm" id="sp-use-' + rid + '" data-act="space-use" data-id="' + esc(g.id) + '" aria-label="' + esc('Add items to ' + g.name) + '">Add here</button>') +
+      (n ? '' : '<button type="button" class="ibtn del" id="sp-del-' + rid + '" data-act="space-del" data-id="' + esc(g.id) + '" title="Remove this empty space" aria-label="' + esc('Remove the empty space ' + g.name) + '">' + ICON.del + '</button>') +
+      '</div>' +
+      (n ? '' : '<div class="spempty" data-key="spe-' + rid + '">No lines yet. ' + (on ? 'Every + in the price list lands here.' : 'Press “Add here”, then + in the price list.') + '</div>');
+  }
+  /** The line rows in the project's order, each space under its header; an empty space sits where its first line will go. */
+  function lineRowsHtml() {
+    var P = state.project, G = P.groups || [], h = '', prev, k = 0, slots = {}, tail = [];
+    G.forEach(function (g, gi) {
+      if (g.lineIds.length) return;
+      for (var j = gi + 1; j < G.length; j += 1) {
+        if (G[j].lineIds.length) { (slots[G[j].lineIds[0]] = slots[G[j].lineIds[0]] || []).push(g); return; }
+      }
+      tail.push(g);
+    });
+    P.lines.forEach(function (line, i) {
+      var g = QE.groupOfLine(P, line.id), gid = g ? g.id : '';
+      if (slots[line.id]) { slots[line.id].forEach(function (e) { h += spaceHeadHtml(e); }); prev = undefined; }
+      if (gid !== prev) {
+        if (g) h += spaceHeadHtml(g);
+        else if (G.length) { h += '<div class="spl" data-key="spl-' + k + '">No space <span>· each line is its own section</span></div>'; k += 1; }
+        prev = gid;
+      }
+      h += lineRowHtml(line, i);
+    });
+    tail.forEach(function (e) { h += spaceHeadHtml(e); });
+    return h;
+  }
   function calcOf(line) { return QE.calcLine(line, state.project, state.master); }
   function markupById(id) {
     var M = state.master.markups;
@@ -3806,13 +4203,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
         '<span class="iname' + (line.custom.name ? '' : ' ph') + '" title="' + esc(name) + '">' + esc(name) + '</span>' +
         '<span class="ctag" title="Not in the price list' + (c.fixed ? '; a fixed sell price, no markups' : '') + '">' + (c.fixed ? 'custom, fixed' : 'custom') + '</span>' +
         (line.note && !grp ? '<span class="ntag" title="' + esc('Project note: ' + line.note) + '">note</span>' : '') +
-        (grp ? '<span class="gtag" title="On the customer quote as part of “' + esc(grp.name) + '”">' + esc(grp.name) + '</span>' : '') + optTag(line.id) + '</div>' +
+        (grp ? '' : optTag(line.id)) + '</div>' +
         (c.finish ? '<div class="cfin" title="' + esc(c.finish) + '">' + esc(c.finish) + '</div>' : '') + '</div>';
     } else {
       top = '<div class="c-item"><div class="c-top">' + lnum +
         '<span class="iname" title="' + esc(name) + '">' + esc(name) + '</span>' + (c.hasOverrides ? '<span class="tag" title="This line has numbers changed by hand">edited</span>' : '') +
         (line.note && !grp ? '<span class="ntag" title="' + esc('Project note: ' + line.note) + '">note</span>' : '') +
-        (grp ? '<span class="gtag" title="On the customer quote as part of “' + esc(grp.name) + '”">' + esc(grp.name) + '</span>' : '') + optTag(line.id) + '</div>' +
+        (grp ? '' : optTag(line.id)) + '</div>' +
         finishPickers(c, id, name) + '</div>';
     }
     return open + top +
@@ -3845,8 +4242,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   }
   function linesHtml() {
     var P = state.project;
-    var rows = P.lines.map(lineRowHtml).join('');
-    if (!P.lines.length) {
+    var rows = lineRowsHtml();
+    if (!P.lines.length && !(P.groups || []).length) {
       rows = '<div class="empty" data-key="empty"><strong>No lines yet.</strong> Pick items from the price list: double-click one, press Enter on it, or use its + button. For something the price list does not have, add a custom line.' +
         '<button type="button" class="linkbtn" id="empty-add" data-act="pane" data-pane="catalog">Open the price list</button></div>';
     }
@@ -3987,15 +4384,15 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       gField(P + 'desc', 'cb-desc', 'Description (optional; empty lists the lines inside)', ' w3') +
       '<div class="gmem">Lines inside:<ul>' + mem + '</ul></div>' +
       '<div class="fa"><button type="button" class="btn pri" id="' + P + 'save" data-act="group-save">Save</button>' +
-      '<button type="button" class="btn" id="' + P + 'split" data-act="group-split" data-group="' + esc(g.id) + '">Split into ' + plural(g.lineIds.length, 'line', 'lines') + '</button>' +
+      '<button type="button" class="btn" id="' + P + 'split" data-act="group-split" data-group="' + esc(g.id) + '">Remove this space, keep its lines</button>' +
       errFor('cb-form') + '</div></div></div>';
   }
   function askHtml(g, where) {
     if (!ui.ask || ui.ask.id !== g.id || ui.ask.where !== where) return '';
     var n = g.lineIds.length;
-    return '<div class="ask" role="group" aria-label="Delete the combined line" data-key="ask-' + where + '"><strong>Delete “' + esc(g.name) + '”?</strong> It holds ' + plural(n, 'project line', 'project lines') + '.' +
+    return '<div class="ask" role="group" aria-label="Delete the space" data-key="ask-' + where + '"><strong>Delete “' + esc(g.name) + '”?</strong> It holds ' + plural(n, 'project line', 'project lines') + '.' +
       '<div class="acts"><button type="button" class="btn danger" id="ask-' + where + '-all" data-act="group-delete-all" data-group="' + esc(g.id) + '">Delete it with its ' + plural(n, 'line', 'lines') + '</button>' +
-      '<button type="button" class="btn" id="ask-' + where + '-split" data-act="group-split" data-group="' + esc(g.id) + '">Just split it, keep the lines</button>' +
+      '<button type="button" class="btn" id="ask-' + where + '-split" data-act="group-split" data-group="' + esc(g.id) + '">Remove only the space, keep the lines</button>' +
       '<button type="button" class="btn" id="ask-' + where + '-cancel" data-act="ask-cancel">Cancel</button></div></div>';
   }
   function markupRowsHtml(c) {
@@ -4036,22 +4433,24 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
         (ownDesc ? '<div class="sub"><span>Changed for this project.</span><button type="button" class="reset" id="rst-desc" data-act="reset-desc">Use the price-list description</button></div>'
           : '<div class="sub info">From the price list' + (c.addon ? ' (box material and door finish descriptions).' : '.') + '</div>') + '</div>';
     }
-    h += '<div class="notef" data-key="f-note"><label for="insp-note">Project note <span class="unit">(only this project; leave empty for none)</span></label>' +
-      '<textarea id="insp-note" class="txa" rows="3" data-f="note" placeholder="e.g. Uppers run to the bulkhead at 84 in. Colour to be confirmed.">' + esc(line.note || '') + '</textarea>' +
-      (grp ? '<div class="gnote">This line is part of “' + esc(grp.name) + '”, so the customer sees that line and its note instead (edit it in the customer view).</div>' : '') + '</div>';
+    var spaces = state.project.groups || [];
+    h += '<div class="notef" data-key="f-space"><label for="insp-space">Space <span class="unit">(the section this line is in)</span></label>' +
+      '<select id="insp-space" class="txt" data-f="lspace" data-line="' + esc(line.id) + '">' +
+      spaces.map(function (x) { return '<option value="' + esc(x.id) + '"' + (grp && grp.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
+      '<option value=""' + (grp ? '' : ' selected') + '>No space (its own section)</option><option value="+">New space…</option></select></div>';
     if (grp) {
+      // One note per section: a line in a space shows the space's note, the one that prints.
+      h += '<div class="notef" data-key="f-gnote"><label for="insp-gnote">Note of “' + esc(grp.name) + '” <span class="unit">(prints under the section; leave empty for none)</span></label>' +
+        '<textarea id="insp-gnote" class="txa" rows="3" data-f="cnote" data-kind="group" data-id="' + esc(grp.id) + '" placeholder="e.g. Stone top by others.">' + esc(grp.note || '') + '</textarea></div>';
       var others = grp.lineIds.filter(function (x) { return x !== line.id; }).map(lineLabel).filter(Boolean);
-      h += '<div class="note plain" data-key="grp">On the customer quote as part of <strong>“' + esc(grp.name) + '”</strong>' +
+      h += '<div class="note plain" data-key="grp">On the customer quote in <strong>“' + esc(grp.name) + '”</strong>' +
         (others.length ? ', together with ' + esc(others.join('; ')) : '') + '.' +
-        '<div class="qacts"><button type="button" class="linkbtn" id="grp-out" data-act="group-out" data-line="' + esc(line.id) + '">Take this line out</button>' +
-        '<button type="button" class="linkbtn" id="grp-split" data-act="group-split" data-group="' + esc(grp.id) + '">Split into ' + plural(grp.lineIds.length, 'line', 'lines') + '</button>' +
-        '<button type="button" class="linkbtn" id="gedit-in-' + sid(grp.id) + '" data-act="group-edit" data-group="' + esc(grp.id) + '" data-where="in">Name and quantity</button>' +
-        combineOpenBtn(rowId, 'in') + '</div></div>';
+        '<div class="qacts"><button type="button" class="linkbtn" id="grp-split" data-act="group-split" data-group="' + esc(grp.id) + '">Remove this space, keep its lines</button>' +
+        '<button type="button" class="linkbtn" id="gedit-in-' + sid(grp.id) + '" data-act="group-edit" data-group="' + esc(grp.id) + '" data-where="in">Name and quantity</button></div></div>';
     } else {
-      h += '<div class="note plain" data-key="grp">On the customer quote as its own line.' +
-        '<div class="qacts">' + combineOpenBtn(rowId, 'in') + '</div></div>';
+      h += '<div class="notef" data-key="f-note"><label for="insp-note">Project note <span class="unit">(only this project; leave empty for none)</span></label>' +
+        '<textarea id="insp-note" class="txa" rows="3" data-f="note" placeholder="e.g. Uppers run to the bulkhead at 84 in. Colour to be confirmed.">' + esc(line.note || '') + '</textarea></div>';
     }
-    if (ui.combineFor === rowId && ui.combineIn === 'in') h += combineListHtml(rowId, 'in');
     if (grp && ui.groupEdit === grp.id && ui.combineIn === 'in') h += groupFormHtml(grp, 'in');
     var qr = qRow(rowId);
     if (qr) h += quotePriceHtml(qr);
@@ -4392,7 +4791,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       '<button type="button" class="linkbtn" id="q-edit-' + rid + '" data-act="q-edit" data-id="' + esc(r.id) + '" aria-expanded="' + open + '" aria-label="Edit the quotation text of ' + esc(r.name) + '">' + (open ? 'Close' : 'Edit section') + '</button>' +
       combineOpenBtn(r.id, 'cv') +
       (r.kind === 'group' ? '<button type="button" class="linkbtn" id="gedit-cv-' + rid + '" data-act="group-edit" data-group="' + esc(r.id) + '" data-where="cv">Name and quantity</button>' +
-        '<button type="button" class="linkbtn" id="gsplit-cv-' + rid + '" data-act="group-split" data-group="' + esc(r.id) + '">Split into ' + plural(r.lineIds.length, 'line', 'lines') + '</button>' : '') +
+        '<button type="button" class="linkbtn" id="gsplit-cv-' + rid + '" data-act="group-split" data-group="' + esc(r.id) + '">Remove this space, keep its lines</button>' : '') +
       '<button type="button" class="linkbtn" id="cv-clone-' + rid + '" data-act="clone" data-kind="' + r.kind + '" data-id="' + esc(r.id) + '" aria-label="Clone ' + esc(r.name) + '">Clone</button>' +
       '<button type="button" class="linkbtn" id="cv-del-' + rid + '" data-act="delete" data-kind="' + r.kind + '" data-id="' + esc(r.id) + '" data-where="cv" aria-label="Delete ' + esc(r.name) + '">' + (r.kind === 'group' ? 'Delete…' : 'Delete') + '</button></div>';
     if (open) tail += sectionFormHtml(r);
@@ -4510,6 +4909,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   }
 
   /* ---------- render ---------- */
+  var lastSpace = null;
   function render() {
     if (ui.selected && !lineById(ui.selected)) ui.selected = null;
     if (ui.groupEdit && !groupById(ui.groupEdit)) ui.groupEdit = null;
@@ -4522,6 +4922,12 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     work.setAttribute('data-pane', paneNow());
     paint('topbar', topbarHtml());
     paint('tabs', tabsHtml());
+    paint('spacebar', spaceBarHtml());
+    if (ui.space !== lastSpace) {
+      lastSpace = ui.space;
+      var chip = document.querySelector('#sp-chips [aria-pressed="true"]');
+      if (chip && chip.scrollIntoView) chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     if (ui.view === 'quote') {
       paint('pane-cat', catHtml());
       paint('pane-lines', linesHtml());
@@ -4585,6 +4991,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       case 'qd': return 'Edit the quotation details';
       case 'qnote': case 'qnon': return 'Edit the general notes';
       case 'pname': return 'Rename the project';
+      case 'spname': return 'Rename a space';
+      case 'lspace': return 'Move ' + nm + ' to another space';
       case 'pclient': return 'Change the client';
       case 'union': return 'Union job ' + (el.checked ? 'on' : 'off');
       case 'note': case 'cnote': return 'Edit a project note';
@@ -4665,6 +5073,22 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   function applyField(el, f, raw, fail) {
     var line, r, m, c, k, v, base, it, cu, list, name;
     if (f === 'pname') state.project.name = raw.trim() || 'Untitled project';
+    else if (f === 'spname') {
+      var sg = groupById(el.dataset.id), sn = raw.trim().replace(/\s+/g, ' ');
+      if (sg && sn) sg.name = sn;
+    }
+    else if (f === 'lspace') {
+      line = lineById(el.dataset.line);
+      name = line ? lineLabel(line.id) || 'the line' : '';
+      if (line && raw === '+') {
+        ui.spaceAsk = { kind: 'move', line: line.id, name: name };
+        ui.spaceNew = true; clearDrafts('sp-');
+        pending = { id: 'sp-name' };
+      } else if (line) {
+        QE.moveToSpace(state.project, line.id, raw || null);
+        ui.spaceMsg = raw ? 'Moved ' + name + ' to ' + spaceName(raw) + '.' : 'Moved ' + name + ' out of its space.';
+      }
+    }
     else if (f === 'pclient') state.project.client = raw.trim();
     else if (f === 'union') state.project.union = !!el.checked;
     else if (f === 'qf' || f === 'qprice' || f === 'qopt') applyRowField(el, f, raw, fail);
@@ -4793,23 +5217,27 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     var item = QE.findItem(state.master, itemId);
     if (!item || !QE.findVariant(item, variantId)) return;
     var addon = isTwo(item) ? QE.findAddon(item, addonId) : null;
+    if (curSpace() === null) {   // no space said yet: the bar asks once, and the line is added with the answer
+      ui.spaceAsk = { kind: 'item', item: itemId, variant: variantId, addon: addon ? addon.id : null, name: item.name };
+      ui.spaceNew = true; ui.error = null; clearDrafts('sp-');
+      pending = { id: 'sp-name' };
+      return;
+    }
     var line = QE.newLine(itemId, variantId, 1, addon ? addon.id : null);
     change('Add ' + item.name, function () { state.project.lines.push(line); });
-    ui.selected = line.id; ui.justAdded = line.id; ui.pane = 'lines'; ui.error = null; ui.lastSort = null;
-    pending = { id: 'qty-' + line.id, select: true };
+    afterAdd(line, item.name);
   }
   /** A line for something the price list does not have; its name field gets the cursor. */
   function addCustomLine() {
+    if (curSpace() === null) {
+      ui.spaceAsk = { kind: 'custom', name: 'the custom line' };
+      ui.spaceNew = true; ui.error = null; clearDrafts('sp-');
+      pending = { id: 'sp-name' };
+      return;
+    }
     var line = QE.newCustomLine({});
     change('Add a custom line', function () { state.project.lines.push(line); });
-    ui.selected = line.id; ui.justAdded = null; ui.error = null; ui.lastSort = null;
-    ui.pane = mqNarrow.matches ? 'inspector' : 'lines';
-    pending = { id: 'insp-cname' };
-  }
-  // Take a line out of its quote line; a quote line left with one line goes back to a normal line.
-  function takeOut(lineId) {
-    QE.removeFromGroup(state.project, lineId);
-    state.project.groups = (state.project.groups || []).filter(function (g) { return g.lineIds.length > 1; });
+    afterCustomAdd(line);
   }
   function removeLine(id) {
     var line = lineById(id);
@@ -4826,7 +5254,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     var copy, it, o, g, label;
     if (d.kind === 'line') {
       label = lineLabel(d.id) || 'the line';
-      copy = change('Clone ' + label, function () { var c = QE.cloneLine(state.project, d.id); QQ.dropPrice(c); return c; });
+      copy = change('Clone ' + label, function () { var c = QE.cloneLine(state.project, d.id); QQ.dropPrice(c); if (c) keepCopyInPlace(c.id); return c; });
       if (copy) { ui.selected = copy.id; say('Cloned ' + label + '.', true); if (ui.view === 'quote') pending = { id: 'row-' + copy.id }; }
     } else if (d.kind === 'group') {
       g = groupById(d.id);
@@ -4928,7 +5356,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   function moveRowTo(el, to) {
     var kind = el.getAttribute('data-move'), id = el.getAttribute('data-mid');
     change('Move ' + moveName(el), function () {
-      if (kind === 'line') QE.moveLine(state.project, id, to);
+      if (kind === 'line') { QE.moveLine(state.project, id, to); spaceByPlace(id); }
       else if (kind === 'row') QE.moveRow(state.project, state.master, id, rowIndexAmongAll(id, to));
       else if (kind === 'item') QE.moveItem(state.master, id, to);
       else if (kind === 'opt') QE.moveOption(state.master, el.getAttribute('data-item'), id, to, el.getAttribute('data-list') === 'a' ? 'addon' : 'variant');
@@ -5096,14 +5524,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       if (desc) L.push('   Description' + (typeof line.desc === 'string' ? ' (changed for this project)' : '') + ': ' + desc);
       if (line.note) L.push('   Project note: ' + line.note);
       var g = QE.groupOfLine(P, line.id);
-      if (g) L.push('   Combined into quote line: "' + g.name + '"');
+      if (g) L.push('   Space: "' + g.name + '"');
     });
     L.push('');
     var rows = QE.customerLines(P, state.master, pc);
     L.push('CUSTOMER QUOTE (' + rows.length + ' rows)');
     rows.forEach(function (r, i) {
       L.push((i + 1) + '. ' + r.name + (r.finish ? ' (' + r.finish + ')' : '') + ': ' + fNum(r.qty) + ' ' + r.unit + ' x ' +
-        (r.unitPrice == null ? '-' : money(r.unitPrice)) + ' = ' + money(r.total) + (r.kind === 'group' ? ' [combines ' + plural(r.lineIds.length, 'line', 'lines') + ']' : ''));
+        (r.unitPrice == null ? '-' : money(r.unitPrice)) + ' = ' + money(r.total) + (r.kind === 'group' ? ' [space, ' + plural(r.lineIds.length, 'line', 'lines') + ']' : ''));
       if (r.desc) L.push('   ' + r.desc);
       if (r.note) L.push('   Note: ' + r.note);
     });
@@ -5875,6 +6303,34 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       case 'item-cancel':
         ui.itemAdd = false; clearDrafts('ai-'); ui.error = null; pending = { id: 'ai-open' };
         break;
+      case 'space-use':
+        ui.space = d.id; ui.spaceNew = false; ui.spaceAsk = null; ui.error = null; clearDrafts('sp-');
+        ui.spaceMsg = 'Now adding to ' + spaceName(d.id) + '.'; ui.spaceNote = '';
+        break;
+      case 'space-new':
+        ui.spaceNew = !ui.spaceNew; ui.spaceAsk = null; ui.error = null; clearDrafts('sp-');
+        pending = { id: ui.spaceNew ? 'sp-name' : 'sp-new' };
+        break;
+      case 'space-cancel':
+        ui.spaceNew = false; ui.spaceAsk = null; ui.error = null; clearDrafts('sp-');
+        pending = { id: 'sp-new' };
+        break;
+      case 'space-suggest':
+        ui.drafts['sp-name'] = d.name;
+        spaceSave();
+        break;
+      case 'space-save':
+        spaceSave();
+        break;
+      case 'space-del':
+        g = groupById(d.id);
+        if (g && !g.lineIds.length) {
+          name = g.name;
+          change('Remove the space ' + name, function () { QE.ungroup(state.project, g.id); });
+          ui.spaceMsg = '';
+          say('Removed the empty space “' + name + '”.', true);
+        }
+        break;
       case 'combine-open':
         if (ui.combineFor === d.id && ui.combineIn === d.where) { ui.combineFor = null; break; }
         ui.combineFor = d.id; ui.combineIn = d.where; ui.groupEdit = null; ui.error = null; ui.ask = null;
@@ -5890,10 +6346,22 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
         if (!ra || !rb) break;
         var same = ra.unit === rb.unit;
         var keep = ra.kind === 'group' ? groupById(ra.id) : (rb.kind === 'group' ? groupById(rb.id) : null);
-        name = keep ? keep.name : ra.name + ' and ' + rb.name;
+        if (keep) {
+          // One of them is a space: the other one's lines move into it, and a space left behind goes.
+          var other = keep.id === ra.id ? rb : ra;
+          change('Move ' + other.name + ' into ' + keep.name, function () {
+            other.lineIds.forEach(function (id) { QE.moveToSpace(state.project, id, keep.id); });
+            if (other.kind === 'group') QE.ungroup(state.project, other.id);
+          });
+          ui.combineFor = null; ui.error = null;
+          say('Moved “' + other.name + '” into “' + keep.name + '”.' + (ui.spaceNote ? ' ' + ui.spaceNote : ''), true);
+          pending = { id: 'cwopen-' + d.where + '-' + sid(keep.id) };
+          break;
+        }
+        name = ra.name + ' and ' + rb.name;
         g = change('Combine ' + ra.name + ' and ' + rb.name, function () {
           return QE.combineLines(state.project, ra.lineIds.concat(rb.lineIds), name, {
-            desc: keep ? keep.desc || '' : '',
+            desc: '',
             note: [ra.note, rb.note].filter(Boolean).join('\n\n'),
             qty: same ? ra.qty + rb.qty : 1, unit: same ? ra.unit : 'LOT'
           });
@@ -5929,7 +6397,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
         g = QE.groupOfLine(state.project, d.line);
         if (g) {
           name = lineLabel(d.line) || 'the line';
-          change('Take ' + name + ' out of ' + g.name, function () { takeOut(d.line); });
+          change('Take ' + name + ' out of ' + g.name, function () { QE.moveToSpace(state.project, d.line, null); });
           ui.error = null; say('Took ' + name + ' out of “' + g.name + '”.', true);
         }
         break;
@@ -6637,7 +7105,17 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
       return { ok: true, did: voice.did, quote: QV.summary(state) };
     }
     var snap = QE.clone(state);
-    try { out = change(p.label, function () { return p.apply(state); }) || {}; }
+    try {
+      out = change(p.label, function () {
+        var o = p.apply(state);
+        if (name === 'duplicate_line' && o && o.lineId) keepCopyInPlace(o.lineId);
+        return o;
+      }) || {};
+      // The line may have gone into a space further up: say the number it has now.
+      if (out.lineId && out.did) {
+        out.did = out.did.replace(/^Added line \d+/, 'Added line ' + (state.project.lines.map(function (l) { return l.id; }).indexOf(out.lineId) + 1));
+      }
+    }
     catch (err) { state = tidy(snap); render(); voiceLog(false, String(err && err.message || err)); return { ok: false, error: 'That did not work: ' + (err && err.message || err) + '. Nothing changed.' }; }
     if (out.lineId && lineById(out.lineId)) { ui.selected = out.lineId; if (ui.view !== 'quote' && ui.view !== 'customer') ui.view = 'quote'; }
     ui.error = null; ui.lastSort = null;
@@ -6832,6 +7310,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
     voiceConfig: function (c) { voice.cfg = Object.assign(voiceCfg(), c || {}); voiceStop(); render(); return voice.cfg; },
     voiceSession: function () { return voiceConnect(); },
     getUi: function () { return ui; },
+    // Spaces. noSpaces(true) is for the checks written before spaces: lines are added without asking for one.
+    noSpaces: function (on) { ui.noSpaces = !!on; ui.space = defaultSpace(); ui.spaceNew = false; ui.spaceAsk = null; render(); return ui.space; },
+    space: function () { return curSpace(); },
     // The quotation: its template (letterhead and wording), the shop's price list, the sheet as it prints.
     setTemplate: function (t) { setTemplate(t); render(); return tpl; },
     getTemplate: function () { return QE.clone(tpl); },
