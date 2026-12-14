@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ECC Quote Inspector</title>
+<title>Quote Inspector</title>
 <meta name="claude:search" content="A quotation calculator for a millwork shop that prices kitchen cabinetry projects. The estimator adds items from a searchable price list, sets finish and quantity, and selects any line to see its full cost and markup build-up, with every number editable and resettable. It is a three-pane desktop layout: price list tree on the left, project lines with the split and grand total in the centre, and an inspector that shows the worked sum on the right.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
@@ -369,6 +369,12 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .lrow .err { grid-column: 1 / -1; padding-bottom: 5px; }
 .empty { padding: 20px 14px; color: var(--ink-2); max-width: 46ch; }
 .empty .linkbtn { display: none; margin-top: 6px; }
+.recent { padding: 14px 14px 0; max-width: 620px; }
+.recent ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.recent li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.recent .rname { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.recent .rwhen { color: var(--ink-2); white-space: nowrap; }
+.recent .btn { flex: none; }
 @media (max-width: 1179px) { .empty .linkbtn { display: block; } }
 /* Wide quote: the options sit beside the item name, so a line takes one row (Al, 2026-12-11). */
 @container lines (min-width: 900px) {
@@ -3400,6 +3406,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   if (!QQ) { showFatal('the quotation part (quote.js) did not load.'); return; }
 
   var KEY = 'qe-p07e';
+  var RECENT_KEY = 'qe-p07-recent';   // the last projects of this browser, newest first: the app opens clean and offers them
   var SHOP_KEY = 'qe-p07-shop';   // the shop's price list: what a new project starts from
   var TPL_KEY = 'qe-p07-tpl';     // the shop's quotation template (letterhead, clauses); never part of this page
   var $ = function (id) { return document.getElementById(id); };
@@ -3424,7 +3431,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   /* The app's name and version. Every change to the app raises the version, with its line in CHANGELOG.md. */
-  var APP = { name: 'ECC Quote Inspector', version: '1.4.0' };
+  var APP = { name: 'Quote Inspector', version: '1.5.0' };
 
   /* ---------- state ---------- */
   var state = null;
@@ -3562,8 +3569,102 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   }
   function persist() {
     if (linked()) setShop(state.master);
-    QE.store.save(KEY, state);
+    // The copy in the browser holds one project. Another one's work there goes to the recent ones before it is replaced,
+    // and an untouched new project replaces nothing.
+    var was = QE.store.load(KEY, null), other = usable(was) && was.project.id !== state.project.id;
+    var free = !other || keepRecent(was) || was.filed === true;   // filed: saved as a file, so it may go
+    workAt = new Date().toISOString();
+    if (untouched(fileProject()) && (other || !usable(was))) stored = true;   // nothing to keep yet
+    else stored = free && QE.store.save(KEY, { master: state.master, project: state.project, at: workAt });
     scheduleFolderSave();
+  }
+  var workAt = null;    // when the project on screen was last changed
+  var stored = true;    // the browser has the project on screen as it is now
+  /** The browser's copy of the project on screen gets its real time (it was opened, not changed), or the mark that it is in a file. */
+  function stampCopy(more) {
+    var was = QE.store.load(KEY, null);
+    if (more.at) workAt = more.at;
+    if (usable(was) && was.project.id === state.project.id && contentKey(tidy(QE.clone(was))) === contentKey(state)) QE.store.save(KEY, Object.assign(was, more));
+  }
+  function keptNote() { return stored ? ' Your work is still kept in this browser.' : ' This browser could not keep your work either: do not close the app before it is saved.'; }
+
+  /* ---------- the last projects (Al, 2026-12-13: the app opens clean) ----------
+   * The work of the last time is not on screen when the app opens. It is in this list, which an empty project shows
+   * with "Open it". Each entry is { at, master, project }: the project with the prices it had.
+   */
+  var RECENT_MAX = 5, recent = [];
+  function readRecent() {
+    var l = QE.store.load(RECENT_KEY, []);
+    return (Array.isArray(l) ? l : []).filter(usable);
+  }
+  /** Keep a project from the browser's copy in the list. False when the browser could not store it. */
+  function keepRecent(s) {
+    s = QE.clone(s);
+    var t = tidy({ master: s.master, project: s.project }), own = t.project.ownPrices;
+    delete t.project.ownPrices;
+    if (untouched(t.project)) return true;   // nothing to keep
+    if (own) t.project.ownPrices = true;
+    var pkey = projectKey(t.project), list = readRecent(), old = list.filter(function (e) { return projectKey(e.project) === pkey; })[0];
+    var entry = { at: s.at || (old && old.at) || new Date().toISOString(), master: t.master, project: t.project };
+    if (old && Date.parse(old.at) > Date.parse(entry.at)) { recent = list; return true; }   // the list has later work already
+    list = [entry].concat(list.filter(function (e) { return e !== old; }))
+      .sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); }).slice(0, RECENT_MAX);
+    if (!QE.store.save(RECENT_KEY, list)) return false;
+    recent = list;
+    return true;
+  }
+  function shortWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+  }
+  function recentHtml() {
+    var list = recent.filter(function (e) { return e.project.id !== state.project.id; });
+    if (!list.length) return '';
+    return '<div class="recent" data-key="recent" data-testid="recent"><h3 class="sec">Last projects <span>kept in this browser</span></h3><ul>' + list.map(function (e) {
+      var k = projectKey(e.project);
+      return '<li data-key="' + esc(k) + '"><span class="rname">' + esc(e.project.name) + '</span><span class="rwhen">' + esc(shortWhen(e.at)) + '</span>' +
+        '<button type="button" class="btn" data-act="recent-open" data-key="' + esc(k) + '" aria-label="Open ' + esc(e.project.name) + '">Open it</button></li>';
+    }).join('') + '</ul></div>';
+  }
+  /** Put a project with its own copy of the prices on the screen (undoable). The shop's price list stays as it is. */
+  function putOnScreen(next, label, at) {
+    flushFolder();
+    endVersion();
+    change(label, function () { state = tidy(next); markOwnPrices(); });
+    ui.selected = null; ui.error = null; ui.ask = null; ui.combineFor = null; ui.groupEdit = null; ui.noteFor = null;
+    ui.finishFor = null; ui.pair = {}; ui.cursor = null; ui.justAdded = null; ui.lastSort = null;
+    ui.secEdit = null; ui.revView = null; ui.updOpen = false;
+    if (at) stampCopy({ at: at });
+  }
+  /** hold: the folder has later work, so this goes there only once it is changed. */
+  function restoreRecent(e, hold) {
+    putOnScreen(QE.clone({ master: e.master, project: e.project }), 'Open ' + e.project.name, e.at);
+    if (hold) folder.saved[projectKey(state.project)] = { file: null, key: contentKey(state) };
+    say('Opened ' + state.project.name + ' as it was on ' + shortWhen(e.at).replace(/\.$/, '') + (linked() ? '' : ', with the prices it had') + '.', true);
+    render();
+    return true;
+  }
+  /** "Open it". With a folder in use the same work is opened as its file there, and a newer file there is offered first. */
+  function openRecent(key) {
+    var copy = QE.store.load(KEY, null), e;
+    recent = readRecent();
+    if (usable(copy)) keepRecent(copy);   // another tab may have later work on it
+    e = recent.filter(function (x) { return projectKey(x.project) === key; })[0];
+    if (!e) return Promise.resolve(false);
+    if (folder.mode !== 'ready') return Promise.resolve(restoreRecent(e));
+    return inFolder(key, contentKey(e)).then(function (f) {
+      if (f.same && f.same === f.latest) return openFromFolder(f.same.file);
+      if (f.latest && (f.same || Date.parse(f.latest.savedAt) > Date.parse(e.at))) {
+        askOlder({ name: e.project.name, time: Date.parse(e.at), latest: f.latest, latestTime: Date.parse(f.latest.savedAt), file: f.same && f.same.file, recent: e,
+          keep: f.same ? null : { text: QE.exportProject(e.project, e.master), project: e.project } });
+        return 'asked';
+      }
+      return restoreRecent(e);
+    }).catch(function (err) {
+      if (window.console) console.warn('Comparing the project with the folder failed:', err);
+      return restoreRecent(e, true);   // not known to be the latest: into the folder only once it is changed
+    });
   }
 
   /**
@@ -4036,7 +4137,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     }
     return '<div class="brand"><span class="logo" aria-hidden="true"></span><span>' + esc(APP.name) + '</span><span class="appver" id="app-version" title="Version of this app">v' + esc(APP.version) + '</span></div>' +
       '<div class="views" role="group" aria-label="View" id="views">' + seg('master', 'Master price list') + seg('quote', 'Make a quote') + seg('customer', 'Customer view') + '</div>' +
-      (QE.store.available ? '' : '<span class="stnote" id="stnote">Not kept in this browser: it blocks storage. Use Save project to keep your work.</span>') +
+      (QE.store.available ? '' : '<span class="stnote" id="stnote">Not kept in this browser: its storage is full or blocked. Use Save project to keep your work.</span>') +
       folderStatusHtml() +
       undoBtns() +
       voiceBtns() +
@@ -4044,7 +4145,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
       folderTopHtml() +
       '<button type="button" id="file-new" class="barbtn" data-act="file-new" title="Start an empty project with the shop\'s price list">New project</button>' +
       '<button type="button" id="file-open" class="barbtn" data-testid="open-project" data-act="file-open" title="' + esc(folder.mode === 'ready' ? 'Open a project from ' + folderLabel() : 'Open a project file saved on this computer') + '">Open project…</button>' +
-      '<button type="button" id="file-save" class="barbtn" data-testid="save-project" data-act="file-save" title="' + esc(folder.mode === 'ready' ? 'Save the price list and this project into ' + folderLabel() + ' (changes also save by themselves)' : 'Save this project and its price list as a file on this computer') + '">Save project</button>' +
+      '<button type="button" id="file-save" class="barbtn" data-testid="save-project" data-act="file-save" title="' + esc('Save this project and its prices as a file: you choose where' + (folder.mode === 'ready' ? '. Changes also save by themselves into ' + folderLabel() : '')) + '">Save project</button>' +
       '<button type="button" id="file-claude" class="barbtn" data-testid="copy-for-claude" data-act="claude-open" title="Show this project as text you can copy and paste into a chat with Claude">Copy for Claude</button>' +
       '<button type="button" id="reset-sample" class="barbtn" data-testid="reset-sample" data-act="reset-sample">Reset to sample</button></div>';
   }
@@ -4252,7 +4353,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     var P = state.project;
     var rows = lineRowsHtml();
     if (!P.lines.length && !(P.groups || []).length) {
-      rows = '<div class="empty" data-key="empty"><strong>No lines yet.</strong> Pick items from the price list: double-click one, press Enter on it, or use its + button. For something the price list does not have, add a custom line.' +
+      rows = recentHtml() + '<div class="empty" data-key="empty"><strong>No lines yet.</strong> Pick items from the price list: double-click one, press Enter on it, or use its + button. For something the price list does not have, add a custom line.' +
         '<button type="button" class="linkbtn" id="empty-add" data-act="pane" data-pane="catalog">Open the price list</button></div>';
     }
     return '<div class="proj">' +
@@ -5599,22 +5700,71 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     else manual(null);
   }
   function plainMsg(err) { return String(err && err.message || 'unknown reason').replace(/\.$/, ''); }
-  function saveProject() {
-    if (folder.mode === 'ready') { saveToFolder(true); return; }
-    var name = versionFile(state.project, new Date()), p;
+  /** Safari and Firefox have no save window for pages, and a page in another site's frame may not open it. */
+  function saveWindow() { return typeof window.showSaveFilePicker === 'function' && !framedCrossOrigin(); }
+  function downloadProject(name, text) {
+    var p;
     try {
-      p = QE.saveTextFile(name, exportText());
+      p = QE.saveTextFile(name, text);
     } catch (err) {
       if (window.console) console.warn('Saving the project file failed:', err);
-      say('Saving a file is not available here (' + plainMsg(err) + '). Your work is still kept in this browser.', false);
-      return;
+      say('Saving a file is not available here (' + plainMsg(err) + ').' + keptNote(), false);
+      return Promise.resolve(false);
     }
-    p.then(function () {
+    return p.then(function () {
       say('Saved “' + name + '”.', false);
+      stampCopy({ filed: true });
+      return true;
     }, function (err) {
-      if (err && err.code === 'declined') { say('Not saved.', false); return; }
+      if (err && err.code === 'declined') { say('Not saved.', false); return false; }
       if (window.console) console.warn('Saving the project file failed:', err);
-      say('Saving a file is not available here (' + plainMsg(err) + '). Your work is still kept in this browser.', false);
+      say('Saving a file is not available here (' + plainMsg(err) + ').' + keptNote(), false);
+      return false;
+    });
+  }
+  /**
+   * The Save project button: the system's save window asks where (Al, 2026-12-13). The window must open inside the
+   * click, so nothing is waited for before it. What is saved is the project as it was at the click. With a folder in
+   * use, Save also ends the automatic version, so later changes go to a newer file.
+   */
+  function saveProject() {
+    var now = new Date(), n = 1, name = versionFile(state.project, now), taken = openFileName();
+    while (name === taken) { n += 1; name = versionFile(state.project, now, n); }   // not the name of the automatic file
+    var snap = { text: exportText(), key: contentKey(state), pkey: projectKey(state.project) }, p;
+    if (!saveWindow()) return downloadProject(name, snap.text);
+    var opts = { id: 'quotes', suggestedName: name, types: [{ description: 'Quote project', accept: { 'application/json': ['.json'] } }] };
+    if (folder.mode === 'ready') opts.startIn = folder.handle;
+    try { p = window.showSaveFilePicker(opts); } catch (err) { p = Promise.reject(err); }
+    clearTimeout(folder.timer); folder.timer = null;   // the window may make the waiting automatic save needless
+    return p.then(function (fh) {
+      var dir = folder.mode === 'ready' ? folder.handle : null, saved = folder.saved, inside = false;
+      return saveInTurn(function () {
+        return (dir ? dir.resolve(fh) : Promise.resolve(null)).then(function (path) {
+          inside = !!path && path.length === 1;
+          // Inside the folder this file is a closed version from now on: changes made while it is written go to the next one.
+          if (inside) closeVersion(snap.pkey, dir);
+          return writeHandle(fh, snap.text);
+        }).then(function () { if (inside) saved[snap.pkey] = { file: fh.name, key: snap.key }; });
+      }).then(function () {
+        say('Saved “' + fh.name + '”.', false);
+        if (contentKey(state) === snap.key) stampCopy({ filed: true });
+        if (!dir || folder.handle !== dir) return true;
+        if (!inside) return snap.pkey === projectKey(state.project) && !untouched(fileProject()) ? saveToFolder(true) : true;
+        return saveToFolder(false).then(function (ok) {
+          if (ok && !folder.cur) setFolderStatus('Saved to ' + folderLabel() + ' as ' + fh.name.replace(/\.json$/, '') + ', ' + hhmm(), false);
+          return true;
+        });
+      }, function (err) {
+        if (window.console) console.warn('Saving the project file failed:', err);
+        say('Not saved: ' + folderErr(err) + '.' + keptNote(), false);
+        flushFolder();
+        return false;
+      });
+    }, function (err) {
+      flushFolder();
+      if (err && err.name === 'AbortError') { say('Not saved.', false); return false; }
+      if (window.console) console.warn('The save window did not open:', err);
+      return downloadProject(name, snap.text);
     });
   }
   function savedWhen(iso) {
@@ -5635,12 +5785,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     }
     next = { master: data.master, project: data.project };
     if (!usable(next)) { say('Could not open the file: the project file is incomplete.', false); render(); return false; }
-    flushFolder();
-    endVersion();
-    change('Open ' + (data.project.name || 'a project file'), function () { state = tidy(next); markOwnPrices(); });
-    ui.selected = null; ui.error = null; ui.ask = null; ui.combineFor = null; ui.groupEdit = null; ui.noteFor = null;
-    ui.finishFor = null; ui.pair = {}; ui.cursor = null; ui.justAdded = null; ui.lastSort = null;
-    ui.secEdit = null; ui.revView = null; ui.updOpen = false;
+    putOnScreen(next, 'Open ' + (data.project.name || 'a project file'), data.savedAt);
     say('Opened ' + state.project.name + (data.savedAt ? ' (saved ' + savedWhen(data.savedAt) + ')' : '') + (linked() ? '' : ', with the prices it was saved with') + '.', true);
     render();
     return true;
@@ -5659,16 +5804,16 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   });
 
   /* ---------- a folder on this computer (Chrome / Edge: File System Access API) ----------
-   * Choose folder… once; then Save writes price-list.json (the whole price list: item and option
-   * order, costs, descriptions, markups, union %) and the project's file (the project plus a copy
-   * of that price list) into it with no dialog, and every change saves there about 2 s later.
+   * Choose folder… once; then every change is saved there about 2 s later with no dialog: price-list.json (the
+   * whole price list: item and option order, costs, descriptions, markups, union %) and the project's file (the
+   * project plus a copy of that price list). Save project asks where with the system's window, starting there.
    *
    * Versions (Al, 2026-12-13): a project file is "<project name> - Dec 13, 2026 - 2.30 PM.json". A version starts
    * with the first change after opening the project, after a reload or after Save, and the time in the name is
    * that moment; until then nothing is written. A file from an earlier version is never written again.
    * The folder handle is kept in IndexedDB so after a reload one click on "Reconnect folder" brings
-   * it back (the browser asks for that click). Without the API (Safari) or without a folder, Save
-   * project / Open project stay the old file download and upload.
+   * it back (the browser asks for that click). Without the API (Safari) Save project / Open project stay the
+   * old file download and upload.
    */
   var LIST_FILE = 'price-list.json', LIST_KIND = 'millwork-price-list';
   var TPL_FILE = 'quote-template.json';   // the shop's quotation template: letterhead, clauses, acceptance text
@@ -5682,8 +5827,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     saved: {},                              // pkey -> { file, key }: where a project's content already is in the folder
     epoch: 0,                               // goes up when a version ends, so a slow save cannot bring it back
     first: null,                            // { pkey, at }: the first change not in a version yet; it names the next one
-    list: [], openOld: {}, ask: null,       // the Open dialog: its projects, the unfolded ones, the question
-    lastProject: null                       // file name of the project opened or saved last
+    list: [], openOld: {}, ask: null        // the Open dialog: its projects, the unfolded ones, the question
   };
   /** True when this page sits in a frame from another site (e.g. a hosted preview): pickers are blocked there. */
   function framedCrossOrigin() {
@@ -5715,12 +5859,6 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   function idbGet(k) { return idb('readonly', function (s) { return s.get(k); }); }
   function idbSet(k, v) { return idb('readwrite', function (s) { return s.put(v, k); }); }
   function idbDel(k) { return idb('readwrite', function (s) { return s.delete(k); }); }
-  function rememberLast(name) {
-    folder.lastProject = name;
-    idbSet('lastProject', name).catch(function (err) {
-      if (window.console) console.warn('Could not remember the last project:', err);
-    });
-  }
 
   /** The project's name as a file name, safe on Windows and macOS. */
   function fileBase(p) {
@@ -5746,6 +5884,12 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   function projectKey(p) { return String(p && p.id) + '|' + fileBase(p); }
   /** The version being written ends: the next change starts a new file. */
   function endVersion() { folder.cur = null; folder.first = null; folder.epoch += 1; }
+  /** Save closes a project's version; changes already waiting to be written start the next one. */
+  function closeVersion(pkey, dir) {
+    if (folder.cur && folder.cur.pkey !== pkey) return;
+    endVersion();
+    folder.queue.forEach(function (q) { if (q.pkey === pkey && q.dir === dir) q.epoch = folder.epoch; });
+  }
   /** A new project nobody has touched: not worth a file until Save is pressed. */
   function untouched(p) {
     var blank = tidy({ master: QE.clone(state.master), project: newProject07('New project') }).project, mine = QE.clone(p);
@@ -5795,17 +5939,18 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     return '<span class="fstat' + (folder.bad ? ' bad' : '') + '" id="folder-status" data-testid="folder-status" role="status" title="' + esc(folder.status) + '">' + esc(folder.status) + '</span>';
   }
 
-  function writeFile(dir, name, text) {
-    return dir.getFileHandle(name, { create: true }).then(function (fh) {
-      return fh.createWritable().then(function (w) {
-        return w.write(text).then(function () { return w.close(); }, function (err) {
-          return w.abort().then(function () { throw err; }, function (err2) {
-            if (window.console) console.warn('Could not abort the half-written ' + name + ':', err2);
-            throw err;
-          });
+  function writeHandle(fh, text) {
+    return fh.createWritable().then(function (w) {
+      return w.write(text).then(function () { return w.close(); }, function (err) {
+        return w.abort().then(function () { throw err; }, function (err2) {
+          if (window.console) console.warn('Could not abort the half-written ' + fh.name + ':', err2);
+          throw err;
         });
       });
     });
+  }
+  function writeFile(dir, name, text) {
+    return dir.getFileHandle(name, { create: true }).then(function (fh) { return writeHandle(fh, text); });
   }
   function readText(dir, name) {
     return dir.getFileHandle(name).then(function (fh) { return fh.getFile(); }).then(function (f) {
@@ -5842,6 +5987,30 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   }
   /** The newest version of the project a file belongs to. */
   function newestOf(projects, v) { return projects.filter(function (p) { return p.pkey === v.pkey; })[0] || v; }
+  /** What a project file holds, to tell whether two hold the same: the project and its prices, without the own-prices mark. */
+  function contentKey(s) { var p = QE.clone(s.project); delete p.ownPrices; return JSON.stringify(p) + JSON.stringify(s.master); }
+  /** A project's files in the folder: { latest, same }, its newest one and the newest one that holds exactly this content. */
+  function inFolder(pkey, key) {
+    var dir = folder.handle;
+    return listProjects(dir).then(function (projects) {
+      var mine = projects.filter(function (p) { return p.pkey === pkey; }), out = { latest: mine[0] || null, same: null };
+      function look(i) {
+        if (i >= mine.length) return out;
+        return readText(dir, mine[i].file).then(function (r) {
+          var d = QE.importProject(r.text);
+          return contentKey(tidy({ master: d.master, project: d.project })) === key;
+        }).catch(function (err) {   // one damaged or vanished version does not stop the comparison
+          if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+          if (window.console) console.warn('Could not compare with ' + mine[i].file + ':', err);
+          return false;
+        }).then(function (same) {
+          if (same) { out.same = mine[i]; return out; }
+          return look(i + 1);
+        });
+      }
+      return look(0);
+    });
+  }
 
   /**
    * Write price-list.json (the shop's price list), the project's version (the project with its own copy of the
@@ -5854,7 +6023,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     var p = fileProject(), pkey = projectKey(p), last = folder.queue[folder.queue.length - 1];
     var snap = {
       explicit: !!explicit, dir: folder.handle, epoch: folder.epoch, p: p, pkey: pkey, text: exportText(),
-      key: JSON.stringify(p) + JSON.stringify(state.master), untouched: untouched(p),
+      key: contentKey(state), untouched: untouched(p),
       saved: folder.saved, listKey: JSON.stringify(shop), list: listText(shop),
       at: folder.first && folder.first.pkey === pkey ? folder.first.at : null
     };
@@ -5881,10 +6050,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
       file = v.file;
       return writeFile(dir, v.file, snap.text).then(function () {
         v.key = key; saved[pkey] = { file: v.file, key: key };
-        if (explicit && folder.cur === v) {   // Save closes the version; edits already waiting start the next one
-          endVersion();
-          folder.queue.forEach(function (q) { if (q.pkey === pkey && q.dir === dir) q.epoch = folder.epoch; });
-        }
+        if (explicit && folder.cur === v) closeVersion(pkey, dir);
       });
     }
     function newVersion() {
@@ -5905,14 +6071,13 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
       if (explicit || cur.key !== key) jobs.push(writeVersion(cur));
     } else if (known && known.key === key) {
       file = known.file;   // nothing changed since it was opened or saved; Save checks that its file is still there
-      if (explicit) jobs.push(fileThere(dir, known.file).then(function (there) { return there ? null : newVersion(); }));
+      if (explicit) jobs.push((known.file ? fileThere(dir, known.file) : Promise.resolve(false)).then(function (there) { return there ? null : newVersion(); }));
     } else if (explicit || known || !snap.untouched) {
       jobs.push(newVersion());
     }
     if (folder.first && folder.first.at === snap.at) folder.first = null;   // used, or nothing to write
     folder.saving = Promise.all(jobs).then(function () {
       if (folder.handle !== dir) return true;   // another folder was chosen meanwhile: its own status stands
-      if (file && folder.lastProject !== file) rememberLast(file);
       if (jobs.length || explicit || !folder.status || folder.bad) {
         setFolderStatus('Saved to ' + folderLabel() + (file ? ' as ' + file.replace(/\.json$/, '') : '') + ', ' + hhmm(), false);
       }
@@ -5920,15 +6085,23 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     }, function (err) {
       if (window.console) console.warn('Saving to the folder failed:', err);
       if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) folder.mode = 'reconnect';
-      setFolderStatus('Not saved to ' + folderLabel() + ': ' + folderErr(err) + '. Your work is still kept in this browser.', true);
+      setFolderStatus('Not saved to ' + folderLabel() + ': ' + folderErr(err) + '.' + keptNote(), true);
       return false;
-    }).then(function (ok) {
-      folder.saving = null;
-      if (folder.mode !== 'ready') folder.queue = [];
-      var next = folder.queue.shift();
-      return next ? writeSnap(next) : ok;
-    });
+    }).then(nextSave);
     return folder.saving;
+  }
+  function nextSave(ok) {
+    folder.saving = null;
+    if (folder.mode !== 'ready') folder.queue = [];
+    var next = folder.queue.shift();
+    return next ? writeSnap(next) : ok;
+  }
+  /** A write of the save window takes its turn among the automatic saves: both may be writing the same file. */
+  function saveInTurn(write) {
+    if (folder.saving) return folder.saving.then(function () { return saveInTurn(write); });
+    var done = write();
+    folder.saving = done.then(function () { return true; }, function () { return false; }).then(nextSave);
+    return done;
   }
   /** Before another project takes the screen: what is not in the folder yet goes into its own file. */
   function flushFolder() { if (folder.mode === 'ready') saveToFolder(false); }
@@ -5941,21 +6114,16 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   }
 
   /**
-   * Put what was read from the folder in place (undoable); the folder copies count as written.
-   * shopList: the folder's price-list.json, which becomes the shop's price list. master: the prices the project
-   * was saved with (its own copy); without a project it is the price list to work with. file: where the project is.
+   * The folder's price-list.json becomes the shop's price list. The project on screen stays: an untouched one takes the
+   * list, one with content keeps its prices. Not an undo step; when the list is another one, the undo steps from
+   * before are dropped, because they would bring the old list back as the shop's.
    */
-  function takeFromFolder(shopList, master, project, label, file) {
-    var next = { master: master || shopList || state.master, project: project || state.project };
-    if (!usable(next)) throw new Error('the files in the folder are incomplete');
-    if (shopList) setShop(shopList);
-    change(label, function () { state = tidy(QE.clone(next)); markOwnPrices(); });
-    ui.selected = null; ui.error = null; ui.ask = null; ui.combineFor = null; ui.groupEdit = null; ui.noteFor = null;
-    ui.finishFor = null; ui.pair = {}; ui.cursor = null; ui.justAdded = null; ui.lastSort = null;
-    ui.secEdit = null; ui.revView = null; ui.updOpen = false;
-    if (shopList) folder.written[LIST_FILE] = JSON.stringify(shop);
-    endVersion();
-    if (project) folder.saved[projectKey(state.project)] = { file: file, key: JSON.stringify(fileProject()) + JSON.stringify(state.master) };
+  function takeList(list) {
+    var other = !shop || !QQ.sameList(listOf(list), shop);
+    setShop(list);
+    if (untouched(fileProject())) { state.master = QE.clone(shop); delete state.project.ownPrices; } else markOwnPrices();
+    if (other) hist = QE.createHistory(100);
+    folder.written[LIST_FILE] = JSON.stringify(shop);
   }
   /** The folder's quote-template.json, when it has one, is the shop's template. A broken file is reported and left alone. */
   function readFolderTemplate(dir) {
@@ -5974,10 +6142,8 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     });
   }
   /**
-   * Startup, Choose folder and Reconnect: the folder is the truth. Its price-list.json becomes the shop's price
-   * list and the newest version of the last-opened project (else the newest of all) the project, with the prices
-   * it was saved with.
-   * An empty folder gets today's work.
+   * Startup, Choose folder and Reconnect: the folder's price list and quotation template are the shop's. No project is
+   * opened: the app opens clean, and work already on screen stays and is saved to the folder.
    */
   function loadFromFolder() {
     var dir = folder.handle, master = null;
@@ -5990,19 +6156,17 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     }, function (err) {
       if (err && err.name === 'NotFoundError') return;   // no price list yet: this folder is new
       throw err;
-    }).then(function () { return readFolderTemplate(dir); }).then(function () { return listProjects(dir); }).then(function (projects) {
-      var want = null;
-      projects.forEach(function (p) { if (p.file === folder.lastProject) want = p; });
-      want = want ? newestOf(projects, want) : projects[0] || null;
-      if (!master && !want) return saveToFolder(false).then(function () { return 'new'; });
-      var getProject = want ? readText(dir, want.file).then(function (r) { return QE.importProject(r.text); }) : Promise.resolve(null);
-      return getProject.then(function (data) {
-        takeFromFolder(master, data && data.master, data && data.project, 'Load from the folder ' + folderLabel(), want && want.file);
-        if (want) rememberLast(want.file);
-        render();
-        setFolderStatus('Opened from ' + folderLabel() + (want ? ': ' + state.project.name : '') + ', ' + hhmm(), false);
-        if (!master) return saveToFolder(false).then(function () { return 'loaded'; });
-        return 'loaded';
+    }).then(function () { return readFolderTemplate(dir); }).then(function () {
+      return untouched(fileProject()) ? null : inFolder(projectKey(state.project), contentKey(state));
+    }).then(function (f) {
+      var pkey = projectKey(state.project), later = f && f.latest && f.latest !== f.same && Date.parse(f.latest.savedAt) > Date.parse(workAt || 0);
+      // The work on screen may already be a file there, or be older than what is there: then it needs no new file now.
+      if (f && (f.same || later)) folder.saved[pkey] = { file: f.same ? f.same.file : null, key: contentKey(state) };
+      if (master) { takeList(master); render(); setFolderStatus('Price list opened from ' + folderLabel() + ', ' + hhmm(), false); }
+      return saveToFolder(false).then(function () {
+        if (later) askOlder({ name: state.project.name, time: Date.parse(workAt), latest: f.latest, latestTime: Date.parse(f.latest.savedAt), stay: true,
+          keep: f.same ? null : { text: exportText(), project: fileProject() } });
+        return master ? 'loaded' : 'new';
       });
     }).catch(function (err) {
       if (window.console) console.warn('Reading the folder failed:', err);
@@ -6023,7 +6187,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     var p;
     try { p = window.showDirectoryPicker({ id: 'quotes', mode: 'readwrite' }); } catch (err) {
       if (window.console) console.warn('The folder picker did not open:', err);
-      say('Choosing a folder is not available here (' + folderErr(err) + '). Save project still downloads a file.', false);
+      say('Choosing a folder is not available here (' + folderErr(err) + '). Save project still works.', false);
       return Promise.resolve('error');
     }
     return p.then(useFolder, function (err) {
@@ -6055,9 +6219,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   /** On page load: a remembered folder that still has permission loads at once; otherwise offer Reconnect folder. */
   function folderStart() {
     if (!folderMemory) return Promise.resolve('off');
-    return Promise.all([idbGet('dir'), idbGet('lastProject')]).then(function (r) {
-      var h = r[0];
-      folder.lastProject = r[1] || null;
+    return idbGet('dir').then(function (h) {
       if (!h) return 'none';
       folder.handle = h; folder.name = h.name || 'the folder';
       return permission(h, false).then(function (st) {
@@ -6075,7 +6237,7 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   }
   function forgetFolder() {
     clearTimeout(folder.timer);
-    folder.handle = null; folder.name = ''; folder.mode = 'none'; folder.status = ''; folder.bad = false; folder.written = {}; folder.saved = {}; folder.lastProject = null; endVersion();
+    folder.handle = null; folder.name = ''; folder.mode = 'none'; folder.status = ''; folder.bad = false; folder.written = {}; folder.saved = {}; endVersion();
     return Promise.all([idbDel('dir'), idbDel('lastProject')]).then(function () { render(); return true; });
   }
 
@@ -6121,9 +6283,9 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     if (box.hidden) xpReturn = document.activeElement;
     box.innerHTML = '<div class="xp-back" data-act="claude-close-back"><div class="xp xpf" role="alertdialog" aria-modal="true" aria-labelledby="xp-title" aria-describedby="xp-old">' +
       '<h2 id="xp-title">' + esc(ask.name) + '</h2>' +
-      '<p id="xp-old" data-testid="older-question">This is an older version, from ' + when(ask.time) + ' The latest is from ' + when(ask.latest.time) + '</p>' +
+      '<p id="xp-old" data-testid="older-question">This is an older version, from ' + when(ask.time) + ' The latest is from ' + when(ask.latestTime || ask.latest.time) + '</p>' +
       '<div class="acts"><button type="button" class="btn pri" id="old-latest" data-act="folder-latest">Open the latest</button>' +
-      '<button type="button" class="btn" id="old-this" data-act="folder-older">Open this older one</button>' +
+      '<button type="button" class="btn" id="old-this" data-act="folder-older">' + (ask.stay ? 'Stay in this older one' : 'Open this older one') + '</button>' +
       '<button type="button" class="btn" id="xp-close" data-act="claude-close">Cancel</button></div></div></div>';
     box.hidden = false;
     $('old-latest').focus();
@@ -6135,6 +6297,24 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     openFromFolder(file);
   }
   /** A file from the file picker: with a folder in use, ask first when the folder has a later version of that project. */
+  /**
+   * "Open the latest". An older copy that is in no file gets one first, because the latest takes its place in the
+   * browser. Its name carries its own time, and always one before the latest's, so it is never taken for the latest.
+   */
+  function openLatest(ask) {
+    var dir = folder.handle;
+    if (!ask.keep) return openFromFolder(ask.latest.file);
+    return saveInTurn(function () {
+      return freeFile(dir, ask.keep.project, new Date(Math.min(ask.time || Infinity, ask.latest.time - 60000))).then(function (name) {
+        return writeFile(dir, name, ask.keep.text);
+      });
+    }).then(function () { return openFromFolder(ask.latest.file); }, function (err) {
+      if (window.console) console.warn('Keeping the older copy failed:', err);
+      closeExport();
+      say('Nothing was opened: your older copy could not be saved to ' + folderLabel() + ' first (' + folderErr(err) + ').', false);
+      return false;
+    });
+  }
   function openPicked(text, fileName) {
     var data;
     if (folder.mode !== 'ready') return Promise.resolve(importText(text));
@@ -6173,8 +6353,9 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     closeExport();
     return saveToFolder(false).then(function () { return readText(folder.handle, file); }).then(function (r) {
       var data = QE.importProject(r.text);
-      takeFromFolder(null, data.master, data.project, 'Open ' + (data.project.name || file), file);
-      rememberLast(file);
+      if (!usable(data)) throw new Error('the project file is incomplete');
+      putOnScreen({ master: data.master, project: data.project }, 'Open ' + (data.project.name || file), data.savedAt);
+      folder.saved[projectKey(state.project)] = { file: file, key: contentKey(state) };
       say('Opened ' + state.project.name + ' from ' + folderLabel() + (linked() ? '' : ', with the prices it was saved with') + '.', true);
       render();
       return true;
@@ -6305,6 +6486,9 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
       case 'folder-pick':
         pickFromFolder(d.file);
         return;
+      case 'recent-open':
+        openRecent(d.key);
+        return;
       case 'folder-old':
         folder.openOld[d.key] = !folder.openOld[d.key];
         key = document.activeElement && document.activeElement.id;
@@ -6312,11 +6496,13 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
         if (key && $(key)) $(key).focus();
         return;
       case 'folder-latest':
-        openFromFolder(folder.ask.latest.file);
+        openLatest(folder.ask);
         return;
       case 'folder-older':
         if (folder.ask.file) { openFromFolder(folder.ask.file); return; }
         closeExport();
+        if (folder.ask.stay) return;   // it is on the screen already
+        if (folder.ask.recent) { restoreRecent(folder.ask.recent, true); return; }
         importText(folder.ask.text);
         return;
       case 'folder-other':
@@ -7277,8 +7463,9 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
       clearTransient(); render();
       did = 'New empty project. Say “undo” to get the last one back';
     } else if (u.act === 'save') {
-      saveProject();
-      did = folder.mode === 'ready' ? 'Saving to the project folder' : 'Saving the project file';
+      if (folder.mode === 'ready') { saveToFolder(true); did = 'Saving to the project folder'; }
+      else if (saveWindow()) return { ok: false, error: 'The browser only opens the save window for a click: press Save project.' };
+      else { saveProject(); did = 'Saving the project file'; }
     } else return { ok: false, error: 'That cannot be done by voice.' };
     voiceFlash(null); voiceLog(true, did);
     return { ok: true, did: did };
@@ -7469,16 +7656,19 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
   document.addEventListener('visibilitychange', voiceWarmNow);
 
   /* ---------- start ---------- */
-  var saved = QE.store.load(KEY, null);
-  if (usable(saved)) {
-    state = tidy(saved);
-  } else {
-    state = fresh();
-    if (saved) say('The saved quote could not be read, so the sample was loaded.', false);
-  }
+  // The app opens clean (Al, 2026-12-13): the work of the last time moves to the recent projects. Only when this
+  // browser cannot store it there does it stay on the screen.
+  var saved = QE.store.load(KEY, null), lastWork = usable(saved) ? tidy(QE.clone(saved)) : null;
+  state = lastWork || fresh();
+  workAt = (lastWork && saved.at) || null;
   shop = QE.store.load(SHOP_KEY, null);
   if (!shop || !shop.catalog || !Array.isArray(shop.catalog.items) || !Array.isArray(shop.markups)) setShop(state.master);
   else shop = listOf(shop);
+  recent = readRecent();
+  if (!lastWork || keepRecent(saved) || saved.filed === true) {
+    state = { master: QE.clone(shop), project: newProject07('New project') };
+    if (saved && !lastWork) say('The last project kept in this browser could not be read.', false);
+  } else say('This browser is full, so the last project stays on the screen. Press Save project to keep it as a file.', false);
   window.__qe = {
     claudeText: function () { return claudeText(); },
     getState: function () { return { master: QE.clone(state.master), project: QE.clone(state.project) }; },
@@ -7496,9 +7686,12 @@ body[data-view="quote"] #toast { left: auto; right: 12px; transform: none; }
     folderProjects: function () { return folder.handle ? listProjects(folder.handle) : Promise.resolve([]); },
     folderOpenList: function () { return openFolderList(); },
     folderOpen: function (file) { return openFromFolder(file); },
-    folderInfo: function () { return { api: folderApi, memory: folderMemory, mode: folder.mode, name: folder.name, status: folder.status, bad: folder.bad, lastProject: folder.lastProject, file: openFileName() }; },
+    folderInfo: function () { return { api: folderApi, memory: folderMemory, mode: folder.mode, name: folder.name, status: folder.status, bad: folder.bad, file: openFileName() }; },
     openPicked: function (text, name) { return openPicked(text, name); },
     forgetFolder: function () { return forgetFolder(); },
+    saveProject: function () { return saveProject(); },
+    recent: function () { return QE.clone(recent); },
+    openRecent: function (i) { return openRecent(projectKey(recent[i].project)); },
     // Voice checks: run a tool call as the voice model would; set the voice settings without the panel.
     voiceTool: function (name, args) { return voiceTool(name, args); },
     voiceConfig: function (c) { voice.cfg = Object.assign(voiceCfg(), c || {}); voiceStop(); render(); return voice.cfg; },
